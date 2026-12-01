@@ -18,7 +18,7 @@ import { ticketMenu, prMenu, detailsMenu, withBack, backOf, confirmRemove, menuF
 import { firstPicker, answer, taskPicker, pickerKey, startingView, startingKey, startingJob, startingNotice, startingToast, resumable } from "./lib/start.js";
 import { moveMenu, formMenu, assignMenu, confirmAssign, missingField } from "./lib/move.js";
 import { detailView, neighbors, detailsKey, positionOf, prSummary, isBot, prEntries, stackTone, age } from "./lib/details.js";
-import { SECTIONS, reposPatch, boardsPatch, statusPatch, rootsPatch, palettePatch, languagePatch, statusBoard, markChoices, dragStarted, laneAt, statusMove, grabKey } from "./lib/settings.js";
+import { SECTIONS, repoAnswer, reposPatch, boardsPatch, statusPatch, rootsPatch, palettePatch, languagePatch, statusBoard, markChoices, dragStarted, laneAt, statusMove, grabKey } from "./lib/settings.js";
 import { MOD_VERSION } from "./lib/version.js";
 import { modKeyFor, withModKey } from "./lib/modkey.js";
 import { tabCount, contextText, scopeNotice, routesFor, viewButton } from "./lib/header.js";
@@ -847,6 +847,7 @@ export default class Tkt extends View {
     const p = this.prompt;
     if (p && !isPeople(p)) {
       p.sel = 0;
+      p.error = null;
       if (completes(p)) this.fetchCompletion(completing(p.kind, this.input.value()), cx);
       cx.notify();
       return;
@@ -908,6 +909,7 @@ export default class Tkt extends View {
 
   /** The line under a completion prompt while its list is missing, failed or empty. */
   completionStatus(p, rows) {
+    if (p.error) return p.error;
     const text = this.input.value();
     const c = completing(p.kind, text);
     if (!c) return p.kind === "addRepo" && /\s/.test(text.trim()) ? "The clone's folder starts with ~ or /" : null;
@@ -948,13 +950,17 @@ export default class Tkt extends View {
   answerPrompt(cx) {
     const p = this.prompt;
     const text = this.input.value().trim();
+    const added = p.kind === "addRepo" ? repoAnswer(text) : null;
+    if (added?.error) {
+      p.error = added.error;
+      cx.notify();
+      return;
+    }
     this.closePrompt();
     cx.spawn(async (cx) => {
       try {
         if (p.kind === "addRepo") {
-          const [repo, ...path] = text.split(/\s+/);
-          if (!repo || path.length === 0) throw new Error("give owner/name, then the folder of its clone");
-          await this.patchSettings(reposPatch(p.space, { add: { repo, path: path.join(" ") } }));
+          await this.patchSettings(reposPatch(p.space, { add: added }));
         } else if (p.kind === "addRoot") {
           if (!text) throw new Error("give a folder");
           await this.patchSettings(rootsPatch(this.settings.data.repo_roots, { add: text }));
@@ -1367,7 +1373,7 @@ export default class Tkt extends View {
             this.mono(div().flex_1().min_w_0().truncate().text_size(11).text_color(r.path ? t.muted : t.dim)).child(r.path || "no local clone"),
             button(`rm-${sp.key}-${r.repo}`, "Remove", (cx) => { this.menu = { ...confirmRemove(`Remove ${r.repo} from ${sp.key}?`, reposPatch(sp, { remove: r.repo })), sel: 0 }; cx.notify(); }, "danger")])))))
           .when(sp.inferred.length > 0, (el) => el.child(h_flex().gap(4).text_size(12).text_color(t.muted).child("Also seen in its pull requests:").child(this.mono(div().text_size(11).text_color(t.foreground)).child(sp.inferred.join(", ")))))
-          .child(h_flex().child(button(`add-${sp.key}`, "+ Add a repository", (cx) => { this.ask({ kind: "addRepo", title: `Add to ${sp.key}: owner/name, then its folder`, space: sp }); cx.notify(); }, "add")))));
+          .child(h_flex().child(button(`add-${sp.key}`, "+ Add a repository", (cx) => { this.ask({ kind: "addRepo", title: `Add to ${sp.key}: owner/name, then its folder if you know it`, space: sp }); cx.notify(); }, "add")))));
     } else if (st.section === "boards") {
       content = v_flex().child(intro("Team boards", "The scrum boards whose sprints the Team view and the Backlog show."))
         .children(d.spaces.map((sp) => v_flex().id(`bs-${sp.key}`).gap(8).pb(22).child(spaceTitle(sp))
