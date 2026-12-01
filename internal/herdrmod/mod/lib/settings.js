@@ -29,6 +29,14 @@ export function reposPatch(space, change) {
   return { spaces: { [space.key]: { repos } } };
 }
 
+/** A Settings prompt's answer for a repository to add: owner/name, then its clone's folder, which is optional as in
+ *  the TUI; or the error to show in the prompt. */
+export function repoAnswer(text) {
+  const [repo, ...path] = text.trim().split(/\s+/);
+  if (!/^[^/\s]+\/[^/\s]+$/.test(repo ?? "")) return { error: "Give the repository as owner/name" };
+  return path.length ? { repo, path: path.join(" ") } : { repo };
+}
+
 /** A space's team boards with board id turned on or off. */
 export function boardsPatch(space, id) {
   const ids = (space.team_boards ?? []).map((b) => b.id);
